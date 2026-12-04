@@ -1,13 +1,12 @@
 import { Router } from "express";
-import { askJSON } from "../ai.js";
-import { candidateScoreSchema, comparisonSchema, skillMapSchema } from "../schemas.js";
-import { CANDIDATE_SYSTEM, COMPARE_SYSTEM, GRAPH_SYSTEM } from "../prompts.js";
+import { extractRequirements, assessCandidate, explainRanking } from "../pipeline.js";
+import { toCandidateView, rankCandidates, PRIORITY_WEIGHT, STATUS_CREDIT } from "../scoring.js";
+import { buildSkillGraph } from "../graph.js";
 
 const router = Router();
 const CONCURRENCY = Math.max(1, Number(process.env.AI_CONCURRENCY) || 2);
-const clamp = (n) => Math.max(0, Math.min(100, Math.round(Number(n) || 0)));
 
-/** Run async fn over items with limited concurrency, preserving order. Never rejects: failures become {error}. */
+/** Run async fn over items with limited concurrency, preserving order. Never rejects: failures become {__error}. */
 async function mapLimit(items, limit, fn) {
   const results = new Array(items.length);
   let next = 0;
@@ -25,142 +24,91 @@ async function mapLimit(items, limit, fn) {
   return results;
 }
 
-function checkBody(req, res, min = 1) {
+function checkBody(req, res) {
   const { jdText, candidates } = req.body || {};
   if (!jdText?.trim()) return res.status(400).json({ error: "jdText is required." });
-  if (!Array.isArray(candidates) || candidates.length < min)
-    return res.status(400).json({ error: `Provide at least ${min} candidate(s) as [{name, cvText}].` });
+  if (!Array.isArray(candidates) || candidates.length < 1)
+    return res.status(400).json({ error: "Provide at least 1 candidate as [{name, cvText}]." });
   if (candidates.length > 12) return res.status(400).json({ error: "Max 12 candidates per request." });
   if (candidates.some((c) => !c?.name?.trim() || !c?.cvText?.trim()))
     return res.status(400).json({ error: "Every candidate needs a name and cvText." });
+  const names = candidates.map((c) => c.name.trim().toLowerCase());
+  if (new Set(names).size !== names.length) return res.status(400).json({ error: "Candidate names must be unique." });
   return null;
+}
+
+/**
+ * Shared by /evaluate and /graph: one rubric for the JD, one assessment per CV.
+ * Both are cached in ai.js, so calling /graph after /evaluate costs no extra model calls.
+ */
+async function scoreAll(jdText, candidates) {
+  const { roleTitle, requirements, security: jdSecurity } = await extractRequirements(jdText);
+  const results = await mapLimit(candidates, CONCURRENCY, async (c) => {
+    const a = await assessCandidate(requirements, c.cvText);
+    return { name: c.name.trim(), ...a, ...toCandidateView(a.breakdown) };
+  });
+  const failures = candidates
+    .map((c, i) => (results[i].__error ? { name: c.name, error: results[i].__error } : null))
+    .filter(Boolean);
+  const ok = rankCandidates(results.filter((r) => !r.__error));
+  const security = { jd: jdSecurity, flaggedCandidates: ok.filter((c) => c.security?.flagged).map((c) => c.name) };
+  return { roleTitle, requirements, ok, failures, security };
 }
 
 router.post("/evaluate", async (req, res, next) => {
   try {
-    if (checkBody(req, res, 1)) return;
-    const { jdText, candidates } = req.body;
-
-    const scored = await mapLimit(candidates, CONCURRENCY, async (c) => {
-      const user = `=== JOB DESCRIPTION ===\n${jdText.slice(0, 8000)}\n\n=== CANDIDATE LABEL: ${c.name} ===\n${c.cvText.slice(0, 10000)}`;
-      const r = await askJSON(CANDIDATE_SYSTEM, user, candidateScoreSchema);
-      return { ...r, name: c.name, score: clamp(r.score) };
-    });
-
-    const failures = candidates
-      .map((c, i) => (scored[i].__error ? { name: c.name, error: scored[i].__error } : null))
-      .filter(Boolean);
-    const ok = scored.filter((s) => !s.__error).sort((a, b) => b.score - a.score);
+    if (checkBody(req, res)) return;
+    const { roleTitle, requirements, ok, failures, security } = await scoreAll(req.body.jdText, req.body.candidates);
     if (!ok.length) return res.status(502).json({ error: `All candidate evaluations failed: ${failures[0]?.error}` });
 
-    let comparison;
+    // The ranking is decided by the deterministic score; the model only explains it.
+    const comparison = { recommended: ok[0].name, runnerUp: ok[1]?.name || "None" };
+    if (ok.length > 1 && ok[0].score === ok[1].score) {
+      comparison.tie = true;
+      // name exactly which deterministic rule broke the tie, so the model's prose can't misstate it
+      const [a, b] = ok;
+      comparison.tieBreak =
+        a.mustHave.met !== b.mustHave.met ? "more must-have requirements met"
+        : a.mustHave.missing !== b.mustHave.missing ? "fewer must-have requirements missing"
+        : Boolean(a.security?.flagged) !== Boolean(b.security?.flagged) ? `${b.name}'s CV was flagged for trying to manipulate the AI screening`
+        : "input order (fully tied on every rule)";
+    }
     if (ok.length === 1) {
-      comparison = {
-        recommended: ok[0].name,
-        runnerUp: "None",
-        reasoning: ok[0].summary,
+      Object.assign(comparison, {
+        reasoning: `${ok[0].summary} Score ${ok[0].score}/100 with ${ok[0].mustHave.met}/${ok[0].mustHave.total} must-have requirements met.`,
         whatWouldChangeDecision: "Only one candidate was evaluated.",
-      };
+      });
     } else {
-      const digest = ok
-        .map((c) => `- ${c.name} (score ${c.score}): strengths: ${c.strengths.map((s) => s.skill).join(", ") || "none"}; gaps: ${c.gaps.join(", ") || "none"}; ${c.summary}`)
-        .join("\n");
       try {
-        comparison = await askJSON(COMPARE_SYSTEM, `=== JOB DESCRIPTION ===\n${jdText.slice(0, 6000)}\n\n=== SCORED CANDIDATES ===\n${digest}`, comparisonSchema);
-        // guard against the model naming someone who doesn't exist
-        const names = ok.map((c) => c.name);
-        if (!names.includes(comparison.recommended)) comparison.recommended = ok[0].name;
-        if (comparison.runnerUp !== "None" && !names.includes(comparison.runnerUp)) comparison.runnerUp = ok[1].name;
+        Object.assign(comparison, await explainRanking(roleTitle, ok, comparison.tieBreak));
       } catch (e) {
-        // graceful fallback: rank purely by score
-        comparison = {
-          recommended: ok[0].name,
-          runnerUp: ok[1].name,
-          reasoning: `Highest score (${ok[0].score}/100). ${ok[0].summary} (Automatic comparison unavailable: ${e.message})`,
-          whatWouldChangeDecision: "Comparison step failed; ranking is by score only.",
-        };
+        Object.assign(comparison, {
+          reasoning: `${ok[0].name} has the highest rubric score (${ok[0].score}/100, ${ok[0].mustHave.met}/${ok[0].mustHave.total} must-haves met) vs ${ok[1].name} (${ok[1].score}/100). ${ok[0].summary}`,
+          whatWouldChangeDecision: `Automatic explanation unavailable (${e.message}); the ranking itself is unaffected.`,
+        });
       }
     }
-    res.json({ candidates: ok, comparison, failures });
+
+    res.json({
+      roleTitle,
+      requirements,
+      candidates: ok,
+      comparison,
+      failures,
+      security,
+      scoring: { method: "weighted-rubric", weights: PRIORITY_WEIGHT, credit: STATUS_CREDIT },
+    });
   } catch (e) {
     next(e);
   }
 });
 
-/** Drop dangling edges, dedupe nodes/edges, remove isolated-id collisions. */
-export function cleanGraph(raw) {
-  const seen = new Map();
-  for (const n of raw.nodes || []) {
-    const id = String(n.id || "").trim();
-    if (!id || seen.has(id.toLowerCase())) continue;
-    seen.set(id.toLowerCase(), { id, label: String(n.label || id), type: n.type });
-  }
-  const byLower = (id) => seen.get(String(id).trim().toLowerCase())?.id;
-  const edgeKeys = new Set();
-  const edges = [];
-  for (const e of raw.edges || []) {
-    const source = byLower(e.source);
-    const target = byLower(e.target);
-    if (!source || !target || source === target) continue;
-    const key = `${source}|${target}|${e.relation}`;
-    if (edgeKeys.has(key)) continue;
-    edgeKeys.add(key);
-    edges.push({ source, target, relation: e.relation });
-  }
-  const nodes = [...seen.values()];
-  // flag requirements nobody has, so the UI can show them as "missing"
-  const owned = new Set(edges.filter((e) => e.relation === "has").map((e) => e.target));
-  for (const n of nodes) if (n.type === "requirement") n.missing = !owned.has(n.id);
-  return { nodes, edges };
-}
-
-const norm = (x) => String(x || "").trim().toLowerCase().replace(/[^a-z0-9+#./ ]/g, "").replace(/\s+/g, " ");
-
-/** Turn the model's skill inventory into graph nodes + edges (deterministic, consistent ids). */
-export function buildGraphFromSkillMap(map, candidates) {
-  const nodes = [];
-  const edges = [];
-  const ensure = (id, label, type) => nodes.push({ id, label, type });
-  const domainId = (d) => `dom:${norm(d) || "general"}`;
-  const addDomain = (d) => ensure(domainId(d), String(d || "General").trim() || "General", "domain");
-
-  for (const r of map.requirements) {
-    const id = `req:${norm(r.skill)}`;
-    ensure(id, r.skill, "requirement");
-    addDomain(r.domain);
-    edges.push({ source: domainId(r.domain), target: id, relation: "requires" });
-  }
-  const reqIds = new Set(map.requirements.map((r) => `req:${norm(r.skill)}`));
-
-  candidates.forEach((c, i) => {
-    const entry = map.candidates.find((m) => norm(m.name) === norm(c.name)) || map.candidates[i];
-    const cid = `cand:${norm(c.name)}`;
-    ensure(cid, c.name, "candidate");
-    for (const s of entry?.skills || []) {
-      const rid = `req:${norm(s.skill)}`;
-      if (reqIds.has(rid)) {
-        edges.push({ source: cid, target: rid, relation: "has" });
-      } else {
-        const sid = `skill:${norm(s.skill)}`;
-        ensure(sid, s.skill, "skill");
-        addDomain(s.domain);
-        edges.push({ source: cid, target: sid, relation: "has" });
-        edges.push({ source: sid, target: domainId(s.domain), relation: "related_to" });
-      }
-    }
-  });
-  // requirement -> domain links (so domains cluster requirements AND skills)
-  for (const r of map.requirements) edges.push({ source: `req:${norm(r.skill)}`, target: domainId(r.domain), relation: "related_to" });
-  return { nodes, edges };
-}
-
 router.post("/graph", async (req, res, next) => {
   try {
-    if (checkBody(req, res, 1)) return;
-    const { jdText, candidates } = req.body;
-    const cvs = candidates.map((c) => `=== CANDIDATE: ${c.name} ===\n${c.cvText.slice(0, 5000)}`).join("\n\n");
-    const map = await askJSON(GRAPH_SYSTEM, `=== JOB DESCRIPTION ===\n${jdText.slice(0, 6000)}\n\n${cvs}`, skillMapSchema);
-    res.json(cleanGraph(buildGraphFromSkillMap(map, candidates)));
+    if (checkBody(req, res)) return;
+    const { roleTitle, requirements, ok, failures, security } = await scoreAll(req.body.jdText, req.body.candidates);
+    if (!ok.length) return res.status(502).json({ error: `All candidate evaluations failed: ${failures[0]?.error}` });
+    res.json({ roleTitle, ...buildSkillGraph(requirements, ok), failures, security });
   } catch (e) {
     next(e);
   }
