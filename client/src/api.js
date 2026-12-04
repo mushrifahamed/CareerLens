@@ -1,5 +1,3 @@
-import { mockAnalyze, mockEvaluate, mockGraph } from "./mockData.js";
-
 /* ---------- Engine status store (drives the header chip) ---------- */
 const subs = new Set();
 let snapshot = { state: "idle", startedAt: 0, error: "" };
@@ -19,20 +17,6 @@ function end(err) {
   inflight = Math.max(0, inflight - 1);
   if (inflight === 0) emit({ state: err && err.name !== "AbortError" ? "error" : "idle", error: err ? err.message : "" });
 }
-
-/* ---------- Demo mode: sample responses, no server needed ---------- */
-let demo = localStorage.getItem("cl-demo") === "1";
-export const isDemo = () => demo;
-export function setDemo(v) {
-  demo = v;
-  localStorage.setItem("cl-demo", v ? "1" : "0");
-}
-const abortError = () => Object.assign(new Error("Cancelled"), { name: "AbortError" });
-const wait = (ms, signal) =>
-  new Promise((res, rej) => {
-    const t = setTimeout(res, ms);
-    signal?.addEventListener("abort", () => (clearTimeout(t), rej(abortError())));
-  });
 
 async function tracked(fn) {
   begin();
@@ -76,7 +60,6 @@ async function request(url, options = {}) {
  * and that body is the interesting part, so it is read whatever the status.
  */
 export async function getHealth(deep = false) {
-  if (demo) return { ok: true, demo: true };
   let res;
   try {
     res = await fetch(`/api/health${deep ? "?deep=1" : ""}`);
@@ -96,25 +79,19 @@ export async function getHealth(deep = false) {
 const post = (url, body, signal) =>
   request(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
 
+// Every result comes from the real gemma4:26b pipeline on the server; there is no offline/mock mode.
 export const analyze = (cvText, jdText, timeframe, signal) =>
-  tracked(async () =>
-    demo ? (await wait(2600, signal), mockAnalyze(timeframe, cvText, jdText)) : post("/api/applicant/analyze", { cvText, jdText, timeframe }, signal)
-  );
+  tracked(() => post("/api/applicant/analyze", { cvText, jdText, timeframe }, signal));
 
 export const evaluate = (jdText, candidates, signal) =>
-  tracked(async () =>
-    demo ? (await wait(3000, signal), mockEvaluate(candidates, jdText)) : post("/api/recruiter/evaluate", { jdText, candidates }, signal)
-  );
+  tracked(() => post("/api/recruiter/evaluate", { jdText, candidates }, signal));
 
 export const buildGraph = (jdText, candidates, signal) =>
-  tracked(async () =>
-    demo ? (await wait(400, signal), mockGraph(candidates, jdText)) : post("/api/recruiter/graph", { jdText, candidates }, signal)
-  );
+  tracked(() => post("/api/recruiter/graph", { jdText, candidates }, signal));
 
 /** .txt/.md are read in the browser; PDFs are parsed by the server. */
 export async function parseCv(file) {
   if (/\.(txt|md)$/i.test(file.name)) return { text: await file.text() };
-  if (demo) throw new Error("PDF parsing needs the server. Paste the text, or turn off Demo data.");
   const fd = new FormData();
   fd.append("file", file);
   return tracked(() => request("/api/parse-cv", { method: "POST", body: fd }));

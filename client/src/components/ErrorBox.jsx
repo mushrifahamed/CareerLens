@@ -33,7 +33,7 @@ export default function ErrorBox({ error, onRetry, onPasteText }) {
       <h3>{offline ? "We can't reach the AI engine" : busy ? "The AI engine is busy right now" : "We couldn't finish the analysis"}</h3>
       <p>
         {message.replace(/[.\s]*$/, "").replace(/([^?!])$/, "$1.")} {offline || busy ? "Nothing was lost." : "We retried once automatically; nothing was lost."}
-        {offline && <> Start the server, or switch on <b>Demo data</b> in the header to preview with sample results.</>}
+        {offline && <> Start the server with <b>npm run dev</b>, then try again.</>}
         {busy && wait > 0 && <> It asked us to wait {wait}s before trying again.</>}
       </p>
       <div className="state-actions">
