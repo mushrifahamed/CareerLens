@@ -125,7 +125,6 @@ button, input, textarea { font: inherit; color: inherit; }
 .engine-chip.error .led { background: var(--danger); }
 @keyframes pulse { 50% { opacity: .3; } }
 
-.demo-note { max-width: 1192px; margin: 16px auto 0; width: calc(100% - 48px); display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: var(--r-ctl); background: var(--tile); border: 1px solid var(--line); font-size: 14px; color: var(--ink-2); }
 
 main { flex: 1; width: 100%; }
 .footer { max-width: 1240px; width: 100%; margin: 0 auto; padding: 24px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--muted); }
@@ -742,13 +741,12 @@ textarea:focus-visible, input:not([type]):focus-visible { outline: 3px solid var
   .inputs-body { padding: 4px 20px 20px; grid-template-columns: 1fr; }
   .pair, .cand-cards, .plan-cols, .strip-fields { grid-template-columns: 1fr; }
   .hero-tile { gap: 20px; }
-  .demo-note { width: calc(100% - 32px); }
 }
 
 /* ---------- Print (roadmap PDF) ---------- */
 @media print {
   body { background: #fff; }
-  .topbar-wrap, .topbar, .footer, .demo-note, .no-print, .board-head .btn, .strip, .skip, .graph-toolbar, .inputs-tile, .sm-tools, .sm-focus, .sm-controls, .sm-hint { display: none !important; }
+  .topbar-wrap, .topbar, .footer, .no-print, .board-head .btn, .strip, .skip, .graph-toolbar, .inputs-tile, .sm-tools, .sm-focus, .sm-controls, .sm-hint { display: none !important; }
   .tile, .plan-col, .cand { break-inside: avoid; border-color: #D0D5DD; }
   .ink-tile { background: #fff; color: var(--ink); border: 2px solid var(--ink); }
   .ink-tile p, .ink-tile .muted, .score-cap, .reco-why, .reco-score b { color: var(--ink) !important; }

@@ -2,12 +2,11 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import Home from "./pages/Home.jsx";
 import ApplicantDashboard from "./pages/ApplicantDashboard.jsx";
 import RecruiterDashboard from "./pages/RecruiterDashboard.jsx";
-import Icon, { Logo } from "./components/Icon.jsx";
-import { Switch } from "./components/ui.jsx";
-import { engine, getHealth, isDemo, setDemo } from "./api.js";
+import { Logo } from "./components/Icon.jsx";
+import { engine, getHealth } from "./api.js";
 
 /** Model status from /api/health: a real round trip once on load (?deep=1), then a cheap check every 30s. */
-function useHealth(demo) {
+function useHealth() {
   const [h, setH] = useState(null);
   useEffect(() => {
     let alive = true;
@@ -26,13 +25,13 @@ function useHealth(demo) {
     poll(true);
     const t = setInterval(() => poll(), 30000);
     return () => ((alive = false), clearInterval(t), clearTimeout(retryTimer));
-  }, [demo]);
+  }, []);
   return h;
 }
 
-function EngineChip({ demo }) {
+function EngineChip() {
   const s = useSyncExternalStore(engine.subscribe, engine.get);
-  const h = useHealth(demo);
+  const h = useHealth();
   const [, tick] = useState(0);
   const paused = h?.ai && h.ai.breaker?.state !== "closed";
   useEffect(() => {
@@ -49,9 +48,6 @@ function EngineChip({ demo }) {
   } else if (!h) {
     tone = "working";
     text = "Checking the model…";
-  } else if (h.demo) {
-    tone = "online";
-    text = "Demo data · no model calls";
   } else if (h.offline) {
     tone = "error";
     text = "Server offline";
@@ -82,7 +78,6 @@ const fromHash = () => (VIEWS.includes(location.hash.slice(1)) ? location.hash.s
 
 export default function App() {
   const [view, setView] = useState(fromHash);
-  const [demo, setDemoState] = useState(isDemo());
   const [sharedJd, setSharedJd] = useState(null);
 
   // deep links (#applicant, #recruiter) with a working back button
@@ -114,17 +109,10 @@ export default function App() {
           ))}
         </nav>
         <div className="topbar-tools">
-          <Switch checked={demo} onChange={(v) => (setDemo(v), setDemoState(v))} label="Demo data" />
-          <EngineChip demo={demo} />
+          <EngineChip />
         </div>
       </header>
       </div>
-
-      {demo && (
-        <p className="demo-note" role="note">
-          <Icon name="zap" size={14} /> Demo data is on. Results are sample responses; the AI server is not called.
-        </p>
-      )}
 
       <main id="main">
         {view === "home" && <Home onPick={go} />}
