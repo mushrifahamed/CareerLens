@@ -1,0 +1,15 @@
+{
+  "name": "careerlens",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CareerLens - AI-powered recruitment & career gap analysis platform",
+  "type": "module",
+  "scripts": {
+    "install:all": "npm install && npm install --prefix server && npm install --prefix client",
+    "dev": "concurrently -n server,client -c blue,green \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
+    "build": "npm run build --prefix client",
+    "start": "npm run start --prefix server"
+  },
+  "devDependencies": { "concurrently": "^9.0.0" },
+  "engines": { "node": ">=20" }
+}

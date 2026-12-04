@@ -1,0 +1,47 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: #f3f4f6; color: #111827; }
+.app main { max-width: 1100px; margin: 0 auto; padding: 20px; }
+.topbar { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; background: #111827; color: #fff; }
+.brand { font-size: 1.3rem; font-weight: 700; } .brand span { color: #60a5fa; }
+.tabs { display: flex; gap: 6px; } .tabs.sub { margin: 18px 0 10px; }
+.tab { background: transparent; color: #9ca3af; border: 1px solid #374151; padding: 6px 16px; border-radius: 999px; cursor: pointer; }
+.tabs.sub .tab { color: #374151; border-color: #d1d5db; }
+.tab.active { background: #2563eb; color: #fff; border-color: #2563eb; }
+button { background: #2563eb; color: #fff; border: 0; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: .95rem; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button.secondary { background: #fff; color: #2563eb; border: 1px solid #2563eb; }
+button.link { background: none; color: #2563eb; padding: 2px 4px; }
+textarea, input, select { width: 100%; padding: 8px; border: 1px solid #d1d5db; border-radius: 6px; font: inherit; background: #fff; }
+textarea { resize: vertical; }
+select { width: auto; }
+.row { display: flex; align-items: center; gap: 10px; } .between { justify-content: space-between; }
+.controls { margin: 14px 0; flex-wrap: wrap; } .controls label { font-weight: 600; }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 800px) { .two-col { grid-template-columns: 1fr; } }
+.uploadbox { margin-bottom: 8px; } .uploadbox label { font-weight: 600; }
+.card { background: #fff; border-radius: 10px; padding: 14px 16px; margin: 10px 0; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.card.good { border-top: 4px solid #16a34a; } .card.bad { border-top: 4px solid #dc2626; }
+.card.recommend { border-left: 6px solid #16a34a; background: #f0fdf4; }
+.card.cand.rec { outline: 2px solid #16a34a; }
+.item { margin: 8px 0; } .quote { color: #4b5563; font-style: italic; font-size: .88rem; }
+.small { font-size: .88rem; } .muted { color: #6b7280; } .error { color: #b91c1c; }
+.badge { font-size: .72rem; padding: 2px 8px; border-radius: 999px; color: #fff; background: #6b7280; }
+.badge.high { background: #dc2626; } .badge.medium { background: #f59e0b; } .badge.low { background: #3b82f6; }
+.bar { height: 10px; background: #e5e7eb; border-radius: 999px; overflow: hidden; margin: 6px 0; }
+.bar > div { height: 100%; background: #2563eb; }
+.score { font-size: 1.8rem; color: #2563eb; }
+.timeline { display: flex; flex-direction: column; gap: 4px; }
+.step { display: flex; gap: 12px; align-items: flex-start; } .step .card { flex: 1; margin: 4px 0; }
+.dot { width: 30px; height: 30px; border-radius: 50%; background: #2563eb; color: #fff; display: grid; place-items: center; font-weight: 700; margin-top: 12px; flex-shrink: 0; }
+.period { color: #2563eb; font-weight: 700; font-size: .85rem; text-transform: uppercase; }
+.outcome { margin-top: 6px; font-weight: 600; font-size: .9rem; }
+.errorbox { background: #fee2e2; color: #991b1b; padding: 10px 14px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 10px 0; }
+.errorbox button { background: #991b1b; }
+.loader { display: flex; gap: 12px; align-items: center; padding: 14px; background: #eff6ff; border-radius: 8px; margin: 10px 0; }
+.spinner { width: 22px; height: 22px; border: 3px solid #bfdbfe; border-top-color: #2563eb; border-radius: 50%; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.nameinput { max-width: 300px; font-weight: 600; }
+.graphwrap { background: #fff; border-radius: 10px; overflow: hidden; border: 1px solid #e5e7eb; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: .85rem; margin-bottom: 6px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+.legend i.missing { background: #fee2e2; border: 2px dashed #dc2626; }
