@@ -1,30 +1,59 @@
 // JSON Schemas: sent to the model via `format` AND used for server-side validation.
+// The model only extracts facts; all scores are computed in scoring.js.
 const str = { type: "string" };
-const num = { type: "number" };
 const strArr = { type: "array", items: str };
+const skillDomain = { type: "object", required: ["skill", "domain"], properties: { skill: str, domain: str } };
 
-export const analyzeSchema = {
+// Step 1 (once per JD, cached): the JD as a structured, weighted rubric.
+export const requirementsSchema = {
   type: "object",
-  required: ["matchScore", "summary", "matches", "gaps", "roadmap"],
+  required: ["roleTitle", "requirements"],
   properties: {
-    matchScore: num,
+    roleTitle: str,
+    requirements: {
+      type: "array",
+      items: {
+        type: "object",
+        required: ["skill", "priority", "domain", "detail"],
+        properties: {
+          skill: str,
+          priority: { type: "string", enum: ["must", "nice"] },
+          domain: str,
+          detail: str,
+        },
+      },
+    },
+  },
+};
+
+// Step 2 (once per CV, cached): status of EACH rubric item, with a verbatim CV quote.
+export const assessmentSchema = {
+  type: "object",
+  required: ["assessments", "otherSkills", "summary"],
+  properties: {
+    assessments: {
+      type: "array",
+      items: {
+        type: "object",
+        required: ["id", "status", "evidence", "note"],
+        properties: {
+          id: str,
+          status: { type: "string", enum: ["met", "partial", "missing"] },
+          evidence: str,
+          note: str,
+        },
+      },
+    },
+    otherSkills: { type: "array", items: skillDomain },
     summary: str,
-    matches: {
-      type: "array",
-      items: {
-        type: "object",
-        required: ["skill", "evidence"],
-        properties: { skill: str, evidence: str },
-      },
-    },
-    gaps: {
-      type: "array",
-      items: {
-        type: "object",
-        required: ["skill", "importance", "reason"],
-        properties: { skill: str, importance: { type: "string", enum: ["high", "medium", "low"] }, reason: str },
-      },
-    },
+  },
+};
+
+// Step 3 (applicant): roadmap built from the server-computed gaps.
+export const roadmapSchema = {
+  type: "object",
+  required: ["roadmap"],
+  properties: {
     roadmap: {
       type: "array",
       items: {
@@ -36,60 +65,9 @@ export const analyzeSchema = {
   },
 };
 
-export const candidateScoreSchema = {
-  type: "object",
-  required: ["name", "score", "strengths", "gaps", "summary"],
-  properties: {
-    name: str,
-    score: num,
-    strengths: {
-      type: "array",
-      items: { type: "object", required: ["skill", "evidence"], properties: { skill: str, evidence: str } },
-    },
-    gaps: strArr,
-    summary: str,
-  },
-};
-
+// Step 3 (recruiter): the server picks the winner by score; the model explains the decision.
 export const comparisonSchema = {
   type: "object",
-  required: ["recommended", "runnerUp", "reasoning", "whatWouldChangeDecision"],
-  properties: { recommended: str, runnerUp: str, reasoning: str, whatWouldChangeDecision: str },
-};
-
-// The model extracts a compact skill inventory; the SERVER builds the graph (nodes/edges) from it.
-// This is far more reliable than asking a model to emit a graph with consistent ids.
-export const skillMapSchema = {
-  type: "object",
-  required: ["requirements", "candidates"],
-  properties: {
-    requirements: {
-      type: "array",
-      items: { type: "object", required: ["skill", "domain"], properties: { skill: str, domain: str } },
-    },
-    candidates: {
-      type: "array",
-      items: {
-        type: "object",
-        required: ["name", "skills"],
-        properties: {
-          name: str,
-          skills: {
-            type: "array",
-            items: { type: "object", required: ["skill", "domain"], properties: { skill: str, domain: str } },
-          },
-        },
-      },
-    },
-  },
-};
-
-// Shape of the final graph returned by POST /api/recruiter/graph (built server-side)
-export const graphSchema = {
-  type: "object",
-  required: ["nodes", "edges"],
-  properties: {
-    nodes: { type: "array", items: { type: "object", required: ["id", "label", "type"] } },
-    edges: { type: "array", items: { type: "object", required: ["source", "target", "relation"] } },
-  },
+  required: ["reasoning", "whatWouldChangeDecision"],
+  properties: { reasoning: str, whatWouldChangeDecision: str },
 };

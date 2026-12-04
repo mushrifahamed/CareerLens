@@ -1,0 +1,16 @@
+Alex Morgan
+Junior Web Developer
+
+SUMMARY
+Self-taught web developer with 8 months of freelance experience building small marketing websites.
+
+SKILLS
+HTML, CSS, JavaScript (basic), WordPress, Figma
+
+EXPERIENCE
+Freelance Web Developer (8 months)
+- Built 6 WordPress sites for local businesses
+- Customised themes with HTML/CSS and small jQuery scripts
+
+EDUCATION
+Online course: The Odin Project (Foundations, in progress)
