@@ -5,7 +5,7 @@ One platform, two workspaces, one AI engine: **gemma4:26b** on the company-provi
 | Workspace | What it does |
 |---|---|
 | **Applicant** | CV + target job description → match score, **What You Have** vs **What You Haven't** (each with a CV quote), and a **time-bound upskilling roadmap** (4 weeks / 3 months / 6 months) |
-| **Recruiter** | Job description + several CVs → **ranked evaluation** with evidence, a **recommended candidate** with reasoning, and a **Skill Knowledge Graph** (candidates, requirements, domains; requirements no one covers are highlighted) |
+| **Recruiter** | Job description + several CVs → **ranked evaluation** with evidence, a **recommended candidate** with reasoning, and an interactive **Skill map** (who covers which requirement, grouped by category, with search, filters, zoom and a coverage table) |
 
 **What makes it reliable**
 - **The AI extracts facts; the server computes the scores.** Scores are reproducible and every point is traceable.
@@ -132,6 +132,69 @@ Attempts are **reported, not hidden** (`security` in responses, `flagged` on gra
 
 ---
 
+## Frontend
+
+React 18 + Vite with plain CSS: no UI framework, no chart library, and inline SVG icons. Run it alone with `npm run dev --prefix client` (Vite proxies `/api` to port 5000).
+
+### Design system: B1 "Bento Fresh"
+
+Rounded bento tiles on a 60 / 30 / 10 colour rule. The tokens are CSS variables at the top of `client/src/styles.css`.
+
+| Share | Colour | Used for |
+|---|---|---|
+| 60% | Storm Grey `#D3D7DC`, tiles `#ECEEF1` | Page ground and tiles |
+| 30% | Matte Black `#141416` | Text, key tiles, and **"has it"** |
+| 10% | Safety Orange `#FF5F00`, deepened to `#D14E00` for lines | Accents, and **"missing"** |
+
+The colours carry the same meaning on every screen:
+- Solid black means the candidate **has** the skill.
+- Dashed black means **partly**, which counts half.
+- Dashed orange means **missing**.
+- Red is used only for errors and flagged CVs.
+
+Headings use Manrope and body text uses Inter. Interactive targets are at least 44 px, every control has a visible focus ring, and `prefers-reduced-motion` turns animation off.
+
+### Applicant workspace
+- Upload a CV (PDF, TXT or MD) or paste it, add a job description, and choose a **4 weeks / 3 months / 6 months** roadmap.
+- The results show a match score gauge, **What you have** and **What you haven't** (each with a CV quote), and a **score breakdown table** for each requirement (status, evidence, points).
+- The roadmap can be saved as a PDF with **Download PDF**, which uses the browser's print dialog and a print stylesheet.
+- **Load sample** fills in demo inputs. **Try a suspicious CV** loads a CV with hidden instructions aimed at the AI, to show the injection guard.
+
+### Recruiter workspace
+- One job description and up to 12 CVs. Duplicate names are made unique automatically (`Candidate A (2)`), so the API never rejects them.
+- **Requirement chips** show what the AI read from the job description: must-haves solid, nice-to-haves outlined, and a dashed chip when no candidate has it.
+- **Ranking cards** show each candidate's score, must-haves met, a requirement checklist and CV quotes. Open **How the score was built** to see the full breakdown for any candidate.
+- The **Recommended candidate** tile shows the AI's reasoning, the runner-up, and what would change the decision.
+- **Export CSV** downloads the ranking and requirement coverage.
+- A **Security notice** lists any lines that were removed from a CV for addressing the AI, so a person can judge them. A flag never changes a score.
+
+### Skill map
+`client/src/components/SkillGraph.jsx` draws the map as plain SVG with a computed layout, not a physics simulation, so labels never overlap and the map looks the same on every run.
+
+- **Layout:** candidates sit on the left (score ring, initials, red ring and shield if flagged). On the right, each requirement has its own row, grouped into colour-tinted category bands. Next to each row is a dot for every candidate and an `n/N` coverage count. Skills candidates bring that the job description doesn't ask for are listed under **Also brings**.
+- **Focus a candidate:** pick one with the chips or click a node. The map draws their links (solid = has, dotted = partly, dashed orange = missing) and highlights their dot column. It starts on the recommended candidate.
+- **Pin a skill:** click a skill, or press Enter on it, to show only the people who have it. The side panel then lists each candidate's status and a CV quote.
+- **Search:** press `/` to jump to the search box. Matching skills are ringed in orange. Enter pins the first match and Esc clears.
+- **Category filter:** select one or more categories. The other rows fade out, and the same filter applies to the table.
+- **Zoom and pan:** drag to pan. Pinch or Ctrl/⌘ + scroll to zoom (a plain scroll keeps scrolling the page). The buttons are − / % / + / fit / reset, and the keyboard shortcuts are `+` `−` `0` and the arrow keys.
+- **Hover card:** shows the category, priority, "1 of 4 has it · 2 partly", each candidate's status and the evidence quote.
+- **Side panel:** an **In focus** card (score, has / partly / missing), **Missing for X** (click a gap to pin it) and **Team gaps** (the three least-covered requirements).
+- **Coverage table:** the same data as an accessible table. Phones under 720 px open on the table, and the map is one tap away.
+- **Data and states:** the map uses `POST /api/recruiter/graph` (the same `{ jdText, candidates }` as `/evaluate`, with no extra model calls because the server caches them). While it waits it shows a cancellable loader; errors show **Try again**, with a countdown when the server sends `Retry-After`. If the job description gives no requirements, or no CV could be assessed, it shows an empty state instead of a blank map. CVs listed in `failures[]` are named in a notice, not dropped silently.
+- **Motion:** the map builds in order: category bands, then requirement rows, then dots, then candidates, and the score rings draw in. When you switch focus or pin a skill, the links redraw. The buttons and keyboard shortcuts zoom and pan smoothly, but dragging follows your pointer exactly. Cards, chips and coverage bars rise or grow in. Nothing loops, and `prefers-reduced-motion` turns it all off.
+- `coverage(graph)` is also exported and used by the ranking cards and the CSV, so every view counts the same way.
+
+### Reliability in the UI
+- The header chip shows the model's status from `/api/health`: online with its latency, busy with the queue length, or paused with a retry countdown.
+- An error that comes with `Retry-After` (503 or 429) disables **Try again** and counts down until a retry is possible. Your inputs are always kept.
+- A long-running analysis shows its stages and the time elapsed, and can be cancelled at any point.
+- The skill map is requested only after the ranking succeeds, so a failed evaluation never sends a second request to the model.
+
+### Demo mode
+Switch on **Demo data** in the header to run the whole UI without a server or model. The setting is stored in `localStorage` (`cl-demo`). In this mode `client/src/mockData.js` copies the server's scoring rules, the injection guard and the graph builder, so the results have the same shape. PDF upload is the only feature that needs the server.
+
+---
+
 ## API
 
 All JSON. Errors: `{ "error": "message" }` with a 4xx/5xx status (`Retry-After` on 503).
@@ -164,7 +227,13 @@ server/
   samples/          demo CVs
   test/             node:test suites (npm test)
 client/src/
-  pages/            ApplicantDashboard · RecruiterDashboard
-  components/       GapTable · Roadmap · CandidateRanking · SkillGraph · ...
+  App.jsx           shell: header, model-status chip, Demo data switch, routing
+  api.js            fetch wrapper (status, Retry-After), health check, demo switch
+  mockData.js       offline demo copy of scoring, guard and graph
+  styles.css        B1 design tokens and all styles
+  pages/            Home · ApplicantDashboard · RecruiterDashboard
+  components/       SkillGraph (skill map + coverage table) · CandidateRanking ·
+                    Rubric (requirement chips, score breakdown, security notice) ·
+                    GapTable · Roadmap · UploadBox · ErrorBox · Loader · Icon · ui
 docs/ARCHITECTURE.md
 ```

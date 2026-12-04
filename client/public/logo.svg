@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 48" role="img" aria-label="CareerLens">
+  <g transform="translate(3 7)">
+    <rect width="34" height="34" rx="10" fill="#141416"/>
+    <path d="M22.05 12.43A7.5 7.5 0 1 1 17.57 7.95" fill="none" stroke="#FF5F00" stroke-width="3.2" stroke-linecap="round"/>
+    <circle cx="15" cy="15" r="2.2" fill="#F4F5F6"/>
+    <path d="M20.9 20.9l5.2 5.2" stroke="#F4F5F6" stroke-width="3.2" stroke-linecap="round"/>
+    <circle cx="23.6" cy="8.6" r="1.7" fill="#FF5F00"/>
+  </g>
+  <text x="48" y="32" font-family="Manrope, Inter, system-ui, sans-serif" font-size="24" font-weight="800" letter-spacing="-0.6" fill="#141416">CareerLens</text>
+</svg>
