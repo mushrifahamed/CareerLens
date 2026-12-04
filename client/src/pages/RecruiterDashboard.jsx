@@ -292,7 +292,7 @@ export default function RecruiterDashboard({ onSendJd }) {
           <Loader compact title="Building the skill graph…" stages={["Extracting required skills", "Mapping each candidate's skills", "Linking skills to domains"]} onCancel={cancel} />
         )}
         {!loading.graph && errorText(errors.graph) !== errorText(errors.ranking) && <ErrorBox error={errors.graph} onRetry={() => run(["graph"])} />}
-        {graph && !loading.graph && <SkillGraph graph={graph} recommended={ranking?.comparison?.recommended} />}
+        {graph && !loading.graph && <SkillGraph graph={graph} recommended={ranking?.comparison?.recommended} candidates={ranking?.candidates} roleTitle={graph.roleTitle || ranking?.roleTitle} />}
       </div>
     </div>
   );
